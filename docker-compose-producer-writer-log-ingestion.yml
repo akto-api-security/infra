@@ -82,7 +82,8 @@ services:
     ports:
       - "9002:8080"
     restart: always
-    mem_limit: 2g
+    # peak container RSS 1.57 GB over 7d (heap <=0.71 GB); 3g leaves room for off-heap memory
+    mem_limit: 3g
     depends_on:
       - kafka1
     logging:
