@@ -56,7 +56,9 @@ services:
     environment:
       APP_NAME: "api-service"
     restart: always
-    mem_limit: 13g
+    # 16 GiB VM: set_xmx.sh gives the JVM 80% of this as heap (9g -> ~7.2g). At 13g (heap 10.4g)
+    # G1 grew the committed heap to max and kept it; with kafka + consumers + OS the VM hit 99% and froze.
+    mem_limit: 9g
     ports:
       - "9001:8080"
     depends_on:
@@ -80,7 +82,7 @@ services:
     ports:
       - "9002:8080"
     restart: always
-    mem_limit: 4g
+    mem_limit: 2g
     depends_on:
       - kafka1
     logging:
@@ -98,7 +100,7 @@ services:
     ports:
       - "9004:8080"
     restart: always
-    mem_limit: 4g
+    mem_limit: 2g
     depends_on:
       - kafka1
     logging:
@@ -115,7 +117,7 @@ services:
     ports:
       - "9003:8080"
     restart: always
-    mem_limit: 4g
+    mem_limit: 2g
     depends_on:
       - kafka1
     logging:
