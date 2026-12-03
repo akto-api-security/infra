@@ -36,10 +36,18 @@ Parameters:
     Description: >-
       Optional AMI ID for the Akto instance. Leave empty to use the default AMI
       for this region.
+  IngestionCertificateArn:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional. ARN of an ACM certificate (issued or imported) in this region.
+      When set, data ingestion on port 9091 uses TLS (HTTPS) with this
+      certificate. Leave empty for plain HTTP.
 Conditions:
   EnablePrivateLink: !Not [!Equals [!Join ['', !Ref PrivateLinkAllowedAccountIds], '']]
   HasPrivateLinkSupportedRegions: !Not [!Equals [!Join ['', !Ref PrivateLinkSupportedRegions], '']]
   UseDefaultAmi: !Equals [!Ref AmiId, '']
+  EnableIngestionTls: !Not [!Equals [!Ref IngestionCertificateArn, '']]
 Mappings:
   RegionMap:
     af-south-1:
@@ -459,7 +467,13 @@ Resources:
     Properties:
       LoadBalancerArn: !Ref AktoNLB
       Port: '9091'
-      Protocol: TCP
+      # TLS (HTTPS) terminated at the NLB when IngestionCertificateArn is set
+      Protocol: !If [EnableIngestionTls, TLS, TCP]
+      Certificates: !If
+        - EnableIngestionTls
+        - - CertificateArn: !Ref IngestionCertificateArn
+        - !Ref 'AWS::NoValue'
+      SslPolicy: !If [EnableIngestionTls, ELBSecurityPolicy-TLS13-1-2-2021-06, !Ref 'AWS::NoValue']
       DefaultActions:
         - Type: forward
           TargetGroupArn: !Ref AktoDataIngestionTargetGroup
@@ -762,4 +776,7 @@ Outputs:
     Description: >-
       Data ingestion endpoint for clients in this VPC. Clients in consumer VPCs
       use the DataIngestionUrl output of their consumer stack.
-    Value: !Sub 'http://${AktoNLB.DNSName}:9091'
+    Value: !If
+      - EnableIngestionTls
+      - !Sub 'https://${AktoNLB.DNSName}:9091'
+      - !Sub 'http://${AktoNLB.DNSName}:9091'
