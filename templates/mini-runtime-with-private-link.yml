@@ -3,6 +3,27 @@ Description: >-
   This template does a simple setup for all Akto modules. It sets up all modules
   on a single instance. If you want a scalable and flexible setup, please
   contact support@akto.io.
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Akto setup
+        Parameters:
+          - SubnetId
+          - KeyPair
+          - DatabaseAbstractorUrl
+          - DatabaseAbstractorToken
+          - AmiId
+      - Label:
+          default: AWS PrivateLink
+        Parameters:
+          - PrivateLinkAllowedAccountIds
+          - PrivateLinkSupportedRegions
+      - Label:
+          default: TLS for data ingestion (port 9091)
+        Parameters:
+          - PrivateDnsName
+          - IngestionCertificateArn
 Parameters:
   SubnetId:
     Type: 'List<AWS::EC2::Subnet::Id>'
@@ -16,6 +37,12 @@ Parameters:
   DatabaseAbstractorToken:
     Type: String
     NoEcho: true
+  AmiId:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional AMI ID for the Akto instance. Leave empty to use the default AMI
+      for this region.
   PrivateLinkAllowedAccountIds:
     Type: CommaDelimitedList
     Default: ''
@@ -30,12 +57,15 @@ Parameters:
       Optional. Other AWS regions whose VPCs may connect over PrivateLink, comma
       separated with no spaces (e.g. us-east-1,eu-west-1). This stack's own
       region is always allowed. Leave empty if all VPCs are in this region.
-  AmiId:
+  PrivateDnsName:
     Type: String
     Default: ''
     Description: >-
-      Optional AMI ID for the Akto instance. Leave empty to use the default AMI
-      for this region.
+      Optional. Private DNS name for the PrivateLink endpoint service, in a
+      domain you own (e.g. akto.example.com). Verify the domain with the TXT
+      record from the PrivateDnsVerification* outputs. Consumers that enable
+      private DNS on their endpoint can then call this name. Leave empty to
+      skip.
   IngestionCertificateArn:
     Type: String
     Default: ''
@@ -48,6 +78,9 @@ Conditions:
   HasPrivateLinkSupportedRegions: !Not [!Equals [!Join ['', !Ref PrivateLinkSupportedRegions], '']]
   UseDefaultAmi: !Equals [!Ref AmiId, '']
   EnableIngestionTls: !Not [!Equals [!Ref IngestionCertificateArn, '']]
+  HasPrivateDnsName: !And
+    - !Condition EnablePrivateLink
+    - !Not [!Equals [!Ref PrivateDnsName, '']]
 Mappings:
   RegionMap:
     af-south-1:
@@ -492,6 +525,7 @@ Resources:
         - HasPrivateLinkSupportedRegions
         - !Ref PrivateLinkSupportedRegions
         - !Ref 'AWS::NoValue'
+      PrivateDnsName: !If [HasPrivateDnsName, !Ref PrivateDnsName, !Ref 'AWS::NoValue']
   AktoEndpointServicePermissions:
     Type: 'AWS::EC2::VPCEndpointServicePermissions'
     Condition: EnablePrivateLink
@@ -780,3 +814,27 @@ Outputs:
       - EnableIngestionTls
       - !Sub 'https://${AktoNLB.DNSName}:9091'
       - !Sub 'http://${AktoNLB.DNSName}:9091'
+  PrivateDnsName:
+    Condition: HasPrivateDnsName
+    Description: Private DNS name of the endpoint service
+    Value: !Ref PrivateDnsName
+  PrivateDnsVerificationType:
+    Condition: HasPrivateDnsName
+    Description: DNS record type to create for domain verification
+    Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.Type
+  PrivateDnsVerificationName:
+    Condition: HasPrivateDnsName
+    Description: >-
+      Domain verification record name. Create the record as
+      <this value>.<your domain> in your public DNS.
+    Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.Name
+  PrivateDnsVerificationValue:
+    Condition: HasPrivateDnsName
+    Description: Domain verification record value
+    Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.Value
+  PrivateDnsVerificationState:
+    Condition: HasPrivateDnsName
+    Description: >-
+      Verification state when the stack was last created or updated. Check the
+      current state in VPC > Endpoint services > Details.
+    Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.State

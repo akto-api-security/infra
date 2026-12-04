@@ -29,8 +29,18 @@ Parameters:
       Optional. Region of the mini-runtime stack (its EndpointServiceRegion
       output), only if it differs from this stack's region. Leave empty if both
       are in the same region.
+  PrivateDnsName:
+    Type: String
+    Default: ''
+    Description: >-
+      Optional. PrivateDnsName output of the mini-runtime stack (e.g.
+      akto.example.com), once its domain is verified. Enables private DNS on the
+      endpoint, so clients in this VPC call this name over HTTPS. Requires DNS
+      hostnames and DNS resolution enabled on the VPC. Leave empty to use the
+      endpoint's own DNS name over HTTP.
 Conditions:
   HasServiceRegion: !Not [!Equals [!Ref ServiceRegion, '']]
+  HasPrivateDnsName: !Not [!Equals [!Ref PrivateDnsName, '']]
 Resources:
   AktoEndpointSecurityGroup:
     Type: 'AWS::EC2::SecurityGroup'
@@ -54,13 +64,16 @@ Resources:
       SubnetIds: !Ref SubnetIds
       SecurityGroupIds:
         - !Ref AktoEndpointSecurityGroup
-      PrivateDnsEnabled: false
+      PrivateDnsEnabled: !If [HasPrivateDnsName, true, false]
 Outputs:
   VpcEndpointId:
     Value: !Ref AktoVpcEndpoint
   DataIngestionUrl:
     Description: Clients in this VPC call this URL
     # The first DnsEntries item is the regional name, formatted "<zoneId>:<dnsName>"
-    Value: !Sub
-      - 'http://${DnsName}:9091'
-      - DnsName: !Select [1, !Split [':', !Select [0, !GetAtt AktoVpcEndpoint.DnsEntries]]]
+    Value: !If
+      - HasPrivateDnsName
+      - !Sub 'https://${PrivateDnsName}:9091'
+      - !Sub
+        - 'http://${DnsName}:9091'
+        - DnsName: !Select [1, !Split [':', !Select [0, !GetAtt AktoVpcEndpoint.DnsEntries]]]
