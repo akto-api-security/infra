@@ -832,9 +832,3 @@ Outputs:
     Condition: HasPrivateDnsName
     Description: Domain verification record value
     Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.Value
-  PrivateDnsVerificationState:
-    Condition: HasPrivateDnsName
-    Description: >-
-      Verification state when the stack was last created or updated. Check the
-      current state in VPC > Endpoint services > Details.
-    Value: !GetAtt AktoEndpointService.PrivateDnsNameConfiguration.State
